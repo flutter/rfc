@@ -1,0 +1,165 @@
+---
+type: rfc
+rfc: '010.0000'
+title: Third-Party Dart Dependencies in flutter/flutter
+description: Establishes policy, criteria, and governance for adding and maintaining third-party Dart package dependencies in the flutter/flutter repository.
+status: draft
+created: 2026-12-01T00:00:00Z
+updated: 2026-12-01T00:00:00Z
+tags:
+  - 010-process
+  - 600-infrastructure
+  - 720-ecosystem
+authors:
+  - https://github.com/justinmc
+---
+
+# RFC 010.0000: Third-Party Dart Dependencies in `flutter/flutter`
+
+## Overview
+
+The `flutter/flutter` repository has long maintained an informal norm against adding third-party Dart package dependencies (packages not owned by Google, Dart, or Flutter). However, this norm is neither formally documented nor consistently enforced: the root workspace `pubspec.yaml` already contains several third-party packages (e.g., `archive`, `petitparser`, `provider`, `xml`), and recent proposals—such as Canonical's request to add `package:dbus` for Linux AT-SPI accessibility integration tests ([flutter/flutter#196351](https://github.com/flutter/flutter/pull/196351))—have surfaced ambiguity over when third-party dependencies are acceptable.
+
+This RFC establishes a clear, enforceable policy governing:
+
+1. Which packages in `flutter/flutter` may depend on third-party Dart packages.
+2. The criteria a third-party dependency must satisfy to be approved.
+3. The operational, security, and rollback requirements for maintaining such dependencies.
+
+### Terminology
+
+The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT", "SHOULD", "SHOULD NOT", "RECOMMENDED", "MAY", and "OPTIONAL" in this document are to be interpreted as described in [BCP 14](https://www.rfc-editor.org/info/bcp14) ([RFC 2119](https://www.rfc-editor.org/info/rfc2119/)).
+
+## Goals
+
+* Define explicit, objective criteria for approving or rejecting new third-party Dart dependencies in `flutter/flutter`.
+* Protect shipped Flutter SDK packages from supply-chain risk, license/legal friction, version-solving conflicts for end users, and downstream monorepo (e.g., Google3) roll breakages.
+* Unblock legitimate in-tree testing and tooling needs (such as platform-specific embedder tests maintained by designated partners like Canonical) without forcing unnecessary package ownership transfers onto Flutter teams.
+* Establish clear ownership, pinning, and rollback procedures when a third-party dependency causes CI or autoroller failures.
+
+### Non-Goals
+
+* Changing dependency policies for `flutter/packages` or external Flutter plugins.
+* Governing non-Dart dependencies (e.g., C++/engine `DEPS`, Gradle/Maven, CocoaPods/SwiftPM, or host OS packages installed on LUCI/Devicelab bots).
+* Requiring immediate removal of existing third-party packages currently present in `flutter/flutter`'s root `pubspec.yaml` (see [Rollout](#rollout) for grandfathering and audit).
+
+## Background
+
+### Workspace Resolution and Root `pubspec.yaml`
+
+`flutter/flutter` uses a Dart Pub Workspace (`resolution: workspace`). All workspace members—including both shipped SDK packages (`packages/flutter`, `packages/flutter_test`, `packages/flutter_driver`, `packages/flutter_localizations`, `packages/flutter_web_plugins`, `packages/integration_test`) and non-shipped internal packages (`dev/integration_tests/*`, `dev/benchmarks/*`, `dev/bots`, `dev/devicelab`, `examples/*`)—share a single root `pubspec.yaml` (`_flutter_packages`) and a single `pubspec.lock`.
+
+Dependencies across the repository are managed by `flutter update-packages --force-upgrade` (run automatically by `flutter-pub-roller-bot`) and documented in [`docs/infra/Updating-dependencies-in-Flutter.md`](https://github.com/flutter/flutter/blob/main/docs/infra/Updating-dependencies-in-Flutter.md). Because the workspace shares a single dependency solve:
+
+* A package declared only under `dev_dependencies` in a single integration test (e.g., `dev/integration_tests/linux_semantics_testing/pubspec.yaml`) still appears as a pinned entry in the root `pubspec.yaml` (currently under `dependencies:`) and participates in the global Pub version solve for the entire workspace.
+* Downstream consumers such as Google3 roll shipped SDK packages (e.g., `packages/flutter`), not `dev/integration_tests/*`, so test-only dependencies in `dev/integration_tests/*` do not automatically require importing into Google3—provided they never leak into shipped SDK packages.
+
+### Triggering Case: `package:dbus`
+
+In [flutter/flutter#196351](https://github.com/flutter/flutter/pull/196351), Canonical proposed adding an in-tree Linux accessibility integration test (`dev/integration_tests/linux_semantics_testing`) that inspects Flutter's AT-SPI semantics tree over D-Bus using [`package:dbus`](https://pub.dev/packages/dbus), a package authored and maintained by Canonical (`canonical.com` verified publisher).
+
+Discussion in Flutter TL Sync highlighted the lack of written policy and surfaced key tensions:
+
+* **Ownership vs. Maintenance Burden**: Flutter teams (specifically Ecosystem) do not have capacity to take ownership of or republish external packages like `dbus` under the `flutter` org.
+* **Partner Maintainership**: Canonical owns and maintains the Linux desktop embedder as well as `package:dbus`, making it closer to a first-party partner dependency than an arbitrary community package—yet Canonical maintainers may still be unavailable when urgent fixes are needed.
+* **Blast Radius**: Because `dbus` is used strictly in a single integration test, the worst-case mitigation if it blocks rolls or breaks is pinning the version or disabling/removing the test.
+
+## Technical details
+
+### 1. Package Classification
+
+For the purposes of this policy, Dart packages on pub.dev are classified into three tiers:
+
+| Tier | Definition | Examples |
+| :--- | :--- | :--- |
+| **First-Party** | Published and maintained by the Dart, Flutter, or Google teams (`dart.dev`, `flutter.dev`, `tools.dart.dev`, `labs.dart.dev`, `google.dev`, `material.io` verified publishers). | `meta`, `collection`, `path`, `material_color_utilities`, `path_provider` |
+| **Designated Partner** | Published under a verified publisher belonging to an organization with a formal, ongoing subsystem maintainership relationship in `flutter/flutter` (e.g., listed in `CODEOWNERS` / `TESTOWNERS` for a platform embedder). | Canonical (`canonical.com`, e.g., `dbus`) |
+| **General Third-Party** | All other packages published on pub.dev. | `archive`, `petitparser`, `xml`, `provider` |
+
+### 2. Repository Scopes
+
+Packages within `flutter/flutter` are divided into two scopes with different risk profiles:
+
+1. **Shipped SDK Scope**: Any package distributed to Flutter developers or rolled into downstream monorepos (e.g., Google3), including `packages/flutter`, `packages/flutter_test`, `packages/flutter_driver`, `packages/flutter_goldens`, `packages/flutter_localizations`, `packages/flutter_web_plugins`, `packages/integration_test`, `packages/flutter_tools`, and `packages/fuchsia_remote_debug_protocol`.
+2. **Non-Shipped Internal Scope**: Packages used strictly for in-repo testing, benchmarking, or examples that are not shipped as SDK library dependencies—specifically `dev/integration_tests/*`, `dev/benchmarks/*`, `dev/manual_tests`, and `examples/*`. *(Note: `dev/bots`, `dev/devicelab`, and `dev/tools` are critical CI infrastructure and carry higher operational risk than isolated integration tests; see Section 3.)*
+
+### 3. Policy Rules
+
+#### A. Shipped SDK Scope
+
+* Packages in the **Shipped SDK Scope** **MUST NOT** add new **Designated Partner** or **General Third-Party** dependencies (direct or transitive).
+* Exceptions **MUST** require an explicit RFC approved by the affected Subsystem TLs and the Flutter TLs group.
+
+#### B. Non-Shipped Internal Scope
+
+Packages in the **Non-Shipped Internal Scope** **MAY** add a **Designated Partner** or **General Third-Party** dependency **ONLY IF ALL** of the following criteria are met:
+
+1. **No First-Party Alternative**: No suitable First-Party Dart/Flutter package provides the required functionality, and re-implementing it in-tree would be disproportionately complex or error-prone.
+2. **Dev/Test Isolation**: The dependency **MUST** be declared under `dev_dependencies` in the consuming workspace member whenever it is only used by tests or test drivers, and **MUST NOT** be imported by any package in the Shipped SDK Scope.
+3. **Permissive Open-Source License**: The package and all of its transitive dependencies **MUST** use a permissive OSI-approved license compatible with Flutter's BSD-3-Clause license (e.g., BSD, MIT, Apache-2.0; no GPL/LGPL/AGPL).
+4. **Minimal & Compatible Transitive Footprint**: The package **MUST** have a minimal set of transitive dependencies that do not introduce version-constraint conflicts with Dart SDK or Flutter core packages in the workspace solve. Transitive dependencies **MUST** be audited under the same license and maintenance criteria.
+5. **Active Maintenance & Provenance**:
+   * **Designated Partner** packages are eligible when the partner actively maintains both the package and the consuming Flutter subsystem/test (listed in `TESTOWNERS`).
+   * **General Third-Party** packages **SHOULD** only be considered if they are mature, widely adopted, published by a verified publisher with an active release history, and have no viable alternative. The bar for General Third-Party packages is intentionally higher than for Designated Partner packages.
+6. **Removability / Rollback Guarantee**: The consuming feature or test **MUST** be cleanly disableable or removable without blocking Flutter releases, Dart SDK rolls, or unrelated CI shards. Consequently, third-party dependencies in critical CI infrastructure (`dev/bots`, `dev/devicelab`, `dev/tools`) are **STRONGLY DISCOURAGED** and require an explicit fallback plan.
+7. **TL Approval**: Adding any new non-First-Party package to the root `pubspec.yaml` **MUST** be approved by:
+   * The Subsystem TL for the area adding the dependency, **AND**
+   * A Framework or Infrastructure TL (to verify workspace-wide solver, autoroller, and security impact).
+
+### 4. Maintenance, Pinning, and Incident Response
+
+Once a non-First-Party dependency is added to the root `pubspec.yaml`:
+
+* **Version Pinning**: The package version is pinned in root `pubspec.yaml` and updated via `flutter update-packages` / `flutter-pub-roller-bot`.
+* **Security & Autoroller Review**: Autoroller PRs that bump a non-First-Party package **SHOULD** NOT be blindly auto-merged without diff inspection when major versions change or security advisories apply. *(See [Testing](#testing) for potential tooling improvements.)*
+* **Handling Breakages or Maintainer Unavailability**: If a non-First-Party dependency blocks a Dart SDK roll, breaks `flutter update-packages --force-upgrade`, introduces a transitive constraint conflict, or has an unaddressed regression (e.g., while an upstream maintainer is unavailable):
+  1. First, pin the dependency to the last known-good version in `kManuallyPinnedDependencies` (`packages/flutter_tools/lib/src/update_packages_pins.dart`) with a linked tracking issue.
+  2. If pinning does not resolve the conflict (e.g., an incompatible Dart SDK constraint blocks the workspace solve), Flutter maintainers **MAY** immediately disable the test/target and remove the dependency from the workspace until upstream publishes a compatible version.
+* **No Forking by Default**: The Flutter team will not maintain internal forks or take over publishing of third-party packages.
+
+### 5. Root `pubspec.yaml` `dependencies` vs. `dev_dependencies`
+
+Currently, `flutter update-packages` places almost all workspace packages under `dependencies:` in the root `pubspec.yaml` (with `ffigen` being a notable exception under `dev_dependencies:`). Whether a package is listed under `dependencies:` or `dev_dependencies:` in the root `_flutter_packages` pubspec does not change workspace resolution, because Pub resolves all workspace members together. However, separating test-only workspace packages into `dev_dependencies:` in the root `pubspec.yaml` (or annotating them clearly) is **RECOMMENDED** as a follow-up improvement to `update_packages.dart` so reviewers can immediately distinguish SDK dependencies from test-only dependencies.
+
+## Testing
+
+To ensure this policy is enforceable rather than purely social:
+
+1. **Automated Allowlist / Scope Check**: Add a verification test in `dev/bots/test.dart` (or `dev/bots/analyze.dart`) that parses `pubspec.yaml` files across the repo and asserts:
+   * No package in the **Shipped SDK Scope** depends (directly or transitively via workspace resolution) on any package designated as non-First-Party / test-only.
+   * Any non-First-Party package in the root `pubspec.yaml` is explicitly registered in an allowlist (with its tier, owner/contact, license, and consuming package(s)). Adding a new third-party package fails CI until the allowlist is updated and reviewed.
+2. **CODEOWNERS / Review Gate**: Require TL review (via `CODEOWNERS` or PR bot check) whenever the third-party dependency allowlist is modified.
+3. **License Verification**: Ensure existing license-checking bots verify the license of every package in `pubspec.lock`, including newly added third-party dependencies.
+
+## Rollout
+
+1. **Document the Policy**: Update `docs/infra/Updating-dependencies-in-Flutter.md` (or add `docs/contributing/Third-party-dependencies.md`) linking to this RFC and summarizing the approval checklist.
+2. **Apply to `package:dbus`**: Evaluate [flutter/flutter#196351](https://github.com/flutter/flutter/pull/196351) under this policy (`dbus` qualifies as a **Designated Partner** dependency in the **Non-Shipped Internal Scope** for `dev/integration_tests/linux_semantics_testing`, pending license/transitive audit and TL sign-off).
+3. **Grandfather & Audit Existing Entries**: Populate the initial allowlist with existing non-First-Party packages currently in the root `pubspec.yaml` (e.g., `archive`, `flutter_localized_locales`, `flutter_staggered_grid_view`, `nested`, `node_preamble`, `petitparser`, `provider`, `scoped_model`, `xml`), marking them as grandfathered and filing follow-up issues to remove any that are no longer needed.
+4. **Land CI Enforcement**: Implement the automated allowlist and Shipped SDK Scope check in `dev/bots/`.
+
+## Alternatives Considered
+
+### 1. Blanket Ban on All Third-Party Dependencies
+
+Prohibiting all non-First-Party packages anywhere in `flutter/flutter` would maximize supply-chain isolation and avoid any precedent-setting ambiguity. However, it is inconsistent with current practice (several third-party packages are already in the root `pubspec.yaml`), blocks valuable platform integration tests (such as Linux AT-SPI accessibility testing), and forces contributors either to re-implement complex protocols from scratch or to push tests out of tree.
+
+### 2. Transferring Ownership to Flutter / Publishing under `flutter/packages`
+
+Having Flutter adopt and publish packages like `dbus` under `flutter/packages` (or core packages) would give Google full control over releases and reviews. This was rejected because:
+
+* The Flutter Ecosystem team does not have capacity to take on maintenance of additional platform-specific packages.
+* Publishing OS-specific packages like `dbus` under the `flutter` org is outside Flutter's core mandate and duplicates effort with partners like Canonical who already own and maintain them.
+
+### 3. Moving Tests to Customer Tests (`flutter/tests`)
+
+Running tests that need third-party dependencies in the external `flutter/tests` registry avoids adding dependencies to `flutter/flutter`. This was rejected as the primary mechanism because customer tests run out-of-tree with weaker presubmit blocking, higher maintenance friction, and slower regression detection for core embedder functionality like accessibility.
+
+### 4. Distributed / Pluggable CI ([RFC 610.0002](610.0002-flutter-pluggable-ci.md))
+
+Running platform-specific tests via distributed/pluggable CI is a promising long-term option for partner-owned platforms and out-of-tree embedders. However, it is not yet a replacement for in-tree integration tests for core desktop embedders, and Flutter TLs expressed a preference for keeping core Linux embedder accessibility tests in-tree.
+
+### 5. Re-Implementing Dependencies In-Tree
+
+Re-implementing a minimal D-Bus / AT-SPI client directly inside `dev/integration_tests/linux_semantics_testing` would avoid adding `package:dbus`. This was rejected because writing and maintaining a bespoke wire-protocol implementation creates unnecessary engineering and maintenance overhead when a well-tested partner-maintained package already exists.
+
