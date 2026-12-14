@@ -5,8 +5,8 @@ info:
   description: >-
     OpenAPI 3.0.4 specification for the Cocoon-hosted JSON Web Key Set (JWKS)
     endpoint (GET https://dashboard.flutter.dev/api/v1/jwks). Used by the
-    partner to fetch Cocoon's active Ed25519 public keys (kid) in order to
-    verify JWT signatures on inbound webhook trigger (POST
+    partner to fetch Cocoon's active ECDSA P-384 public keys (kid) in order to
+    verify ES384 JWT signatures on inbound webhook trigger (POST
     <partner_webhook_url>) and on-demand status query (GET
     <partner_status_url>) requests from Cocoon.
 servers:
@@ -16,30 +16,32 @@ paths:
   /api/v1/jwks:
     get:
       operationId: getCocoonJwks
-      summary: Fetch Cocoon Ed25519 Public Keys (JWKS)
+      summary: Fetch Cocoon ECDSA P-384 Public Keys (JWKS)
       description: >-
-        Returns Cocoon's active Ed25519 public keys in RFC 7517 JSON Web Key
-        Set (JWKS) format. Partners must cache the JWKS response in memory and
-        enforce a minimum cooldown period (e.g., 1–5 minutes) between on-demand
-        refreshes triggered by an unknown kid.
+        Returns Cocoon's active ECDSA P-384 public keys in RFC 7517 JSON Web
+        Key Set (JWKS) format for ES384 signature verification. Partners must
+        cache the JWKS response in memory and enforce a minimum cooldown period
+        (e.g., 1–5 minutes) between on-demand refreshes triggered by an unknown
+        kid.
       security: []
       responses:
         '200':
           description: >-
             Standard JSON Web Key Set (RFC 7517) containing Cocoon's active
-            Ed25519 public key(s) and kid(s).
+            ECDSA P-384 public key(s) and kid(s).
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/JwksResponse'
               example:
                 keys:
-                  - kty: OKP
-                    crv: Ed25519
+                  - kty: EC
+                    crv: P-384
                     use: sig
-                    alg: EdDSA
-                    kid: cocoon-key-2026-10
-                    x: 11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo
+                    alg: ES384
+                    kid: cocoon-key-2026-12
+                    x: 7Ya3hIni5zWsD6lpnzwmmbEvDbyBwhsrEucH-71RpuHyqDKmBKVLnY9GCcuc6pLZ
+                    y: cVHdvIcxqdo9xOa8JYNaNxCLm26DO-uhJKR9HGaGl4BsuQnIMxoYDGkEf1eZPMc1
         '4XX':
           description: Client error response.
           content:
@@ -57,7 +59,7 @@ components:
     JwksResponse:
       title: JWKS Response
       description: >-
-        RFC 7517 JSON Web Key Set containing active Ed25519 public keys.
+        RFC 7517 JSON Web Key Set containing active ECDSA P-384 public keys.
       type: object
       required:
         - keys
@@ -65,14 +67,16 @@ components:
       properties:
         keys:
           type: array
-          description: List of active Ed25519 JSON Web Keys.
+          description: List of active ECDSA P-384 JSON Web Keys.
           minItems: 1
           items:
-            $ref: '#/components/schemas/Ed25519Jwk'
-    Ed25519Jwk:
-      title: Ed25519 JSON Web Key
+            $ref: '#/components/schemas/EcP384Jwk'
+    EcP384Jwk:
+      title: ECDSA P-384 JSON Web Key
       description: >-
-        RFC 8037 Octet Key Pair (OKP) representation of an Ed25519 public key.
+        RFC 7518 Section 6.2.1 Elliptic Curve (EC) representation of a NIST
+        P-384 public key for ES384 signature verification. Private key
+        parameter 'd' must not be exposed.
       type: object
       required:
         - kty
@@ -80,19 +84,21 @@ components:
         - alg
         - kid
         - x
+        - y
       additionalProperties: true
       properties:
         kty:
           type: string
           enum:
-            - OKP
-          description: Key Type. Must be 'OKP' (Octet Key Pair per RFC 8037).
+            - EC
+          description: Key Type. Must be 'EC' (Elliptic Curve per RFC 7518 Section 6.2).
         crv:
           type: string
           enum:
-            - Ed25519
+            - P-384
           description: >-
-            Cryptographic curve used with the key. Must be 'Ed25519'.
+            Cryptographic curve used with the key. Must be 'P-384' (RFC 7518
+            Section 6.2.1.1).
         use:
           type: string
           enum:
@@ -102,8 +108,10 @@ components:
         alg:
           type: string
           enum:
-            - EdDSA
-          description: Algorithm intended for use with the key. Must be 'EdDSA'.
+            - ES384
+          description: >-
+            Algorithm intended for use with the key. Must be 'ES384' (ECDSA
+            using P-384 and SHA-384 per RFC 7518 Section 3.4).
         kid:
           type: string
           minLength: 1
@@ -111,9 +119,16 @@ components:
             Unique Key ID matching the 'kid' header parameter of signed JWTs.
         x:
           type: string
-          pattern: '^[A-Za-z0-9_-]+$'
+          pattern: '^[A-Za-z0-9_-]{64}$'
           description: >-
-            Base64url-encoded Ed25519 public key bytes (RFC 8037 Section 2).
+            Base64url-encoded unsigned big-endian 48-byte X coordinate of the
+            P-384 public key (RFC 7518 Section 6.2.1.2).
+        y:
+          type: string
+          pattern: '^[A-Za-z0-9_-]{64}$'
+          description: >-
+            Base64url-encoded unsigned big-endian 48-byte Y coordinate of the
+            P-384 public key (RFC 7518 Section 6.2.1.3).
     ErrorResponse:
       title: Error Response
       description: >-
