@@ -23,10 +23,10 @@
       "post": {
         "operationId": "postPartnerWebhook",
         "summary": "Trigger Partner CI Execution",
-        "description": "Receives a raw Ed25519-signed JWT from Cocoon to enqueue an asynchronous CI run. The partner verifies the JWT signature using Cocoon's JWKS endpoint, enqueues the CI job, and returns 200 OK within 30 seconds (max 64 KB response body). Cocoon retries with exponential backoff (60s to 600s, up to 10 attempts) on timeouts, 408, 429, or 5xx responses.",
+        "description": "Receives a raw ES384-signed (ECDSA P-384) JWT from Cocoon to enqueue an asynchronous CI run. The partner verifies the JWT signature using Cocoon's JWKS endpoint, enqueues the CI job, and returns 200 OK within 30 seconds (max 64 KB response body). Cocoon retries with exponential backoff (60s to 600s, up to 10 attempts) on timeouts, 408, 429, or 5xx responses.",
         "requestBody": {
           "required": true,
-          "description": "Raw Ed25519-signed JWT in JWS Compact Serialization (<Base64Url JWT Header>.<Base64Url JWT Payload>.<Base64Url Signature>). The decoded JWT header conforms to #/components/schemas/JwtHeader and the decoded JWT payload conforms to #/components/schemas/PartnerWebhookJwtPayload.",
+          "description": "Raw ES384-signed (ECDSA P-384) JWT in JWS Compact Serialization (<Base64Url JWT Header>.<Base64Url JWT Payload>.<Base64Url Signature>). The decoded JWT header conforms to #/components/schemas/JwtHeader and the decoded JWT payload conforms to #/components/schemas/PartnerWebhookJwtPayload.",
           "content": {
             "application/jwt": {
               "schema": {
@@ -135,13 +135,13 @@
     "schemas": {
       "SignedJwt": {
         "title": "Signed JWT (JWS Compact Serialization)",
-        "description": "Compact JWS string (<Base64Url Header>.<Base64Url Payload>.<Base64Url Signature>) signed with Ed25519 (alg: EdDSA). See JwtHeader and PartnerWebhookJwtPayload for the decoded JSON structures.",
+        "description": "Compact JWS string (<Base64Url Header>.<Base64Url Payload>.<Base64Url Signature>) signed with ECDSA P-384 (alg: ES384). See JwtHeader and PartnerWebhookJwtPayload for the decoded JSON structures.",
         "type": "string",
         "pattern": "^[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$"
       },
       "JwtHeader": {
         "title": "Decoded JWT Header",
-        "description": "JWS header parameters for Ed25519-signed tokens.",
+        "description": "JWS header parameters for ES384-signed (ECDSA P-384) tokens.",
         "type": "object",
         "required": [
           "alg",
@@ -152,8 +152,8 @@
         "properties": {
           "alg": {
             "type": "string",
-            "const": "EdDSA",
-            "description": "Cryptographic signing algorithm. Must be 'EdDSA' (Ed25519 per RFC 8037)."
+            "const": "ES384",
+            "description": "Cryptographic signing algorithm. Must be 'ES384' (ECDSA using P-384 and SHA-384 per RFC 7518 Section 3.4)."
           },
           "typ": {
             "type": "string",
@@ -163,14 +163,14 @@
           "kid": {
             "type": "string",
             "minLength": 1,
-            "description": "Key ID identifying the Ed25519 public key in Cocoon's JWKS endpoint."
+            "description": "Key ID identifying the ECDSA P-384 public key in Cocoon's JWKS endpoint."
           }
         },
         "examples": [
           {
-            "alg": "EdDSA",
+            "alg": "ES384",
             "typ": "JWT",
-            "kid": "cocoon-key-2026-10"
+            "kid": "cocoon-key-2026-12"
           }
         ]
       },

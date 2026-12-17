@@ -28,7 +28,7 @@
       "get": {
         "operationId": "getPartnerTaskStatus",
         "summary": "Query Partner CI Execution Status",
-        "description": "Queries the current execution status of a CI run identified by uid. Authenticated via an Ed25519-signed Bearer JWT from Cocoon. Must respond within 30 seconds with a maximum response body size of 768 KB. Because the Flutter build dashboard is public, message summaries and details[].url links MUST NOT contain PII, internal hostnames, or confidential partner secrets.",
+        "description": "Queries the current execution status of a CI run identified by uid. Authenticated via an ES384-signed (ECDSA P-384) Bearer JWT from Cocoon. Must respond within 30 seconds with a maximum response body size of 768 KB. Because the Flutter build dashboard is public, message summaries and details[].url links MUST NOT contain PII, internal hostnames, or confidential partner secrets.",
         "parameters": [
           {
             "name": "uid",
@@ -149,13 +149,13 @@
         "type": "http",
         "scheme": "bearer",
         "bearerFormat": "JWT",
-        "description": "Ed25519-signed Bearer JWT issued by Cocoon. The decoded JWT header conforms to #/components/schemas/JwtHeader and the decoded JWT payload conforms to #/components/schemas/PartnerStatusJwtPayload."
+        "description": "ES384-signed (ECDSA P-384) Bearer JWT issued by Cocoon. The decoded JWT header conforms to #/components/schemas/JwtHeader and the decoded JWT payload conforms to #/components/schemas/PartnerStatusJwtPayload."
       }
     },
     "schemas": {
       "JwtHeader": {
         "title": "Decoded JWT Header",
-        "description": "JWS header parameters for Ed25519-signed tokens.",
+        "description": "JWS header parameters for ES384-signed (ECDSA P-384) tokens.",
         "type": "object",
         "required": [
           "alg",
@@ -166,8 +166,8 @@
         "properties": {
           "alg": {
             "type": "string",
-            "const": "EdDSA",
-            "description": "Cryptographic signing algorithm. Must be 'EdDSA' (Ed25519 per RFC 8037)."
+            "const": "ES384",
+            "description": "Cryptographic signing algorithm. Must be 'ES384' (ECDSA using P-384 and SHA-384 per RFC 7518 Section 3.4)."
           },
           "typ": {
             "type": "string",
@@ -177,7 +177,7 @@
           "kid": {
             "type": "string",
             "minLength": 1,
-            "description": "Key ID identifying the Ed25519 public key in Cocoon's JWKS endpoint."
+            "description": "Key ID identifying the ECDSA P-384 public key in Cocoon's JWKS endpoint."
           }
         }
       },

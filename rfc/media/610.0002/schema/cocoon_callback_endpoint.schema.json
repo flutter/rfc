@@ -17,10 +17,10 @@
       "post": {
         "operationId": "postCocoonPartnerCallback",
         "summary": "Report Partner CI Execution Status to Cocoon",
-        "description": "Receives a raw Ed25519-signed JWT from a Partner CI reporting either an optional start notification (status: in_progress) or a required terminal status update for a given uid. Maximum request body size is 768 KB. All details[].url links MUST use https://. Because the Flutter build dashboard is public, message summaries and details[].url links submitted to Cocoon MUST NOT contain PII, internal hostnames, or confidential partner secrets. The partner CI SHOULD retry with exponential backoff on timeouts, 408, 429, or 5xx responses.",
+        "description": "Receives a raw ES384-signed (ECDSA P-384) JWT from a Partner CI reporting either an optional start notification (status: in_progress) or a required terminal status update for a given uid. Maximum request body size is 768 KB. All details[].url links MUST use https://. Because the Flutter build dashboard is public, message summaries and details[].url links submitted to Cocoon MUST NOT contain PII, internal hostnames, or confidential partner secrets. The partner CI SHOULD retry with exponential backoff on timeouts, 408, 429, or 5xx responses.",
         "requestBody": {
           "required": true,
-          "description": "Raw Ed25519-signed JWT in JWS Compact Serialization (<Base64Url JWT Header>.<Base64Url JWT Payload>.<Base64Url Signature>) signed with the partner's private key. The decoded JWT header conforms to #/components/schemas/JwtHeader and the decoded JWT payload conforms to #/components/schemas/CocoonCallbackJwtPayload.",
+          "description": "Raw ES384-signed (ECDSA P-384) JWT in JWS Compact Serialization (<Base64Url JWT Header>.<Base64Url JWT Payload>.<Base64Url Signature>) signed with the partner's ECDSA P-384 private key. The decoded JWT header conforms to #/components/schemas/JwtHeader and the decoded JWT payload conforms to #/components/schemas/CocoonCallbackJwtPayload.",
           "content": {
             "application/jwt": {
               "schema": {
@@ -129,13 +129,13 @@
     "schemas": {
       "SignedJwt": {
         "title": "Signed JWT (JWS Compact Serialization)",
-        "description": "Compact JWS string (<Base64Url Header>.<Base64Url Payload>.<Base64Url Signature>) signed with the partner's Ed25519 private key (alg: EdDSA). See JwtHeader and CocoonCallbackJwtPayload for the decoded JSON structures.",
+        "description": "Compact JWS string (<Base64Url Header>.<Base64Url Payload>.<Base64Url Signature>) signed with the partner's ECDSA P-384 private key (alg: ES384). See JwtHeader and CocoonCallbackJwtPayload for the decoded JSON structures.",
         "type": "string",
         "pattern": "^[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$"
       },
       "JwtHeader": {
         "title": "Decoded JWT Header",
-        "description": "JWS header parameters for Ed25519-signed tokens.",
+        "description": "JWS header parameters for ES384-signed (ECDSA P-384) tokens.",
         "type": "object",
         "required": [
           "alg",
@@ -146,8 +146,8 @@
         "properties": {
           "alg": {
             "type": "string",
-            "const": "EdDSA",
-            "description": "Cryptographic signing algorithm. Must be 'EdDSA' (Ed25519 per RFC 8037)."
+            "const": "ES384",
+            "description": "Cryptographic signing algorithm. Must be 'ES384' (ECDSA using P-384 and SHA-384 per RFC 7518 Section 3.4)."
           },
           "typ": {
             "type": "string",
@@ -157,14 +157,14 @@
           "kid": {
             "type": "string",
             "minLength": 1,
-            "description": "Key ID identifying the partner's Ed25519 public key in the partner's JWKS endpoint (partner_keys_url)."
+            "description": "Key ID identifying the partner's ECDSA P-384 public key in the partner's JWKS endpoint (partner_keys_url)."
           }
         },
         "examples": [
           {
-            "alg": "EdDSA",
+            "alg": "ES384",
             "typ": "JWT",
-            "kid": "partner-key-2026-10"
+            "kid": "partner-key-2026-12"
           }
         ]
       },
